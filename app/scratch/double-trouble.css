@@ -284,3 +284,8 @@
 /* The preview is one button, not nine draggable labels. */
 .dt-preview-board{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:pan-y pinch-zoom}
 .dt-preview-board .dt-grid,.dt-preview-board .dt-grid *{pointer-events:none;-webkit-user-drag:none}
+
+/* Keep artwork stationary before, during and after play. */
+.dt-page :is(img,svg,svg image),.scratch-room img,.scratch-presenter-logos a{
+ -webkit-user-drag:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;
+}
