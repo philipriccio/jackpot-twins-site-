@@ -11,6 +11,7 @@ const completionCoverage=.65;
 export function clearScratchCoatings(){try{for(const key of Object.keys(sessionStorage))if(key.startsWith(prefix))sessionStorage.removeItem(key);}catch{/* Optional cosmetic cache. */}}
 export default function ScratchSurface({storageId,prize=false,disabled=false,onStart,onComplete}:Props){
  const canvas=useRef<HTMLCanvasElement>(null),pointer=useRef<number|null>(null),last=useRef<Point|null>(null),ready=useRef(false),snapshot=useRef<HTMLCanvasElement|null>(null);
+ const origin=useRef<Point|null>(null);
  const touch=useRef<number|null>(null),ignoreMouseUntil=useRef(0),completing=useRef(false),lastCoverageCheck=useRef(0);
  const coverageTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
  function cancelCoverageCheck(){if(coverageTimer.current!==null){clearTimeout(coverageTimer.current);coverageTimer.current=null;}}
@@ -34,7 +35,7 @@ export default function ScratchSurface({storageId,prize=false,disabled=false,onS
  },[key,prize]);
  // Touch owns its own stream: canceling native scrolling may cancel Pointer Events on iOS.
  // Never draw a touch twice through both event families.
- function draw(clientX:number,clientY:number){const el=canvas.current;if(disabled||!ready.current||!el)return;const r=el.getBoundingClientRect(),c=el.getContext('2d');if(!c||!r.width||!r.height)return;const p={x:Math.max(-1,Math.min(2,(clientX-r.left)/r.width)),y:Math.max(-1,Math.min(2,(clientY-r.top)/r.height))},prev=last.current;c.globalCompositeOperation='destination-out';c.lineWidth=el.width*(prize?.17:.25);c.lineCap='round';c.lineJoin='round';c.beginPath();c.moveTo((prev?.x??p.x)*el.width,(prev?.y??p.y)*el.height);c.lineTo(p.x*el.width+.01,p.y*el.height+.01);c.stroke();last.current=p;el.dataset.scratched='true';checkCompletion(false);}
+ function draw(clientX:number,clientY:number){const el=canvas.current;if(disabled||!ready.current||!el)return;const r=el.getBoundingClientRect(),c=el.getContext('2d');if(!c||!r.width||!r.height)return;const p={x:Math.max(-1,Math.min(2,(clientX-r.left)/r.width)),y:Math.max(-1,Math.min(2,(clientY-r.top)/r.height))},prev=last.current;c.globalCompositeOperation='destination-out';c.lineWidth=prize?el.height*.26:el.width*.25;c.lineCap='round';c.lineJoin='round';c.beginPath();c.moveTo((prev?.x??p.x)*el.width,(prev?.y??p.y)*el.height);c.lineTo(p.x*el.width+.01,p.y*el.height+.01);c.stroke();last.current=p;el.dataset.scratched='true';checkCompletion(false);}
  function checkCompletion(force:boolean){
   if(disabled||completing.current)return;
   const now=performance.now();if(!force&&now-lastCoverageCheck.current<80){if(coverageTimer.current===null)coverageTimer.current=setTimeout(()=>{coverageTimer.current=null;checkCompletion(true);},80-(now-lastCoverageCheck.current));return;}cancelCoverageCheck();lastCoverageCheck.current=now;
@@ -45,15 +46,27 @@ export default function ScratchSurface({storageId,prize=false,disabled=false,onS
   completing.current=true;persist();
   void Promise.resolve().then(onComplete).catch(()=>{/* Caller owns the visible save error. */}).finally(()=>{completing.current=false;});
  }
- function finish(complete:boolean){cancelCoverageCheck();pointer.current=null;touch.current=null;last.current=null;persist();if(complete)checkCompletion(true);}
- function scratch(e:PointerEvent<HTMLCanvasElement>){if(e.pointerType==='touch'||pointer.current!==e.pointerId)return;draw(e.clientX,e.clientY);}
+ // Don't spend a pick or uncover a symbol until deliberate movement.
+ function begin(x:number,y:number){last.current=null;origin.current={x,y};}
+ function move(x:number,y:number){
+  const start=origin.current;
+  if(start){
+   if(disabled||Math.hypot(x-start.x,y-start.y)<6)return;
+   origin.current=null;
+   if(!onStart())return;
+   draw(start.x,start.y);
+  }
+  if(last.current)draw(x,y);
+ }
+ function finish(complete:boolean){const moved=last.current!==null;origin.current=null;cancelCoverageCheck();pointer.current=null;touch.current=null;last.current=null;if(!moved)return;persist();if(complete)checkCompletion(true);}
+ function scratch(e:PointerEvent<HTMLCanvasElement>){if(e.pointerType==='touch'||pointer.current!==e.pointerId)return;move(e.clientX,e.clientY);}
  function stop(e:PointerEvent<HTMLCanvasElement>,complete:boolean){if(e.pointerType==='touch'||pointer.current!==e.pointerId)return;if(complete)scratch(e);finish(complete);}
  function touchPoint(e:TouchEvent<HTMLCanvasElement>){return Array.from(e.changedTouches).find(t=>t.identifier===touch.current);}
- function touchStop(e:TouchEvent<HTMLCanvasElement>,complete:boolean){const point=touchPoint(e);if(!point)return;ignoreMouseUntil.current=Date.now()+1000;if(complete)draw(point.clientX,point.clientY);finish(complete);}
+ function touchStop(e:TouchEvent<HTMLCanvasElement>,complete:boolean){const point=touchPoint(e);if(!point)return;ignoreMouseUntil.current=Date.now()+1000;if(complete)move(point.clientX,point.clientY);finish(complete);}
  return <canvas ref={canvas} aria-hidden="true"
-  onTouchStart={e=>{ignoreMouseUntil.current=Date.now()+1000;if(!ready.current||disabled||touch.current!==null||pointer.current!==null||!onStart())return;const point=e.changedTouches[0];if(!point)return;touch.current=point.identifier;last.current=null;draw(point.clientX,point.clientY);}}
-  onTouchMove={e=>{const point=touchPoint(e);if(point)draw(point.clientX,point.clientY);}}
+  onTouchStart={e=>{ignoreMouseUntil.current=Date.now()+1000;if(!ready.current||disabled||touch.current!==null||pointer.current!==null)return;const point=e.changedTouches[0];if(!point)return;touch.current=point.identifier;begin(point.clientX,point.clientY);}}
+  onTouchMove={e=>{const point=touchPoint(e);if(point)move(point.clientX,point.clientY);}}
   onTouchEnd={e=>touchStop(e,true)} onTouchCancel={e=>touchStop(e,false)}
-  onPointerDown={e=>{if(e.pointerType==='touch'||(e.pointerType==='mouse'&&Date.now()<ignoreMouseUntil.current)||!ready.current||disabled||!e.isPrimary||e.button!==0||pointer.current!==null||touch.current!==null||!onStart())return;e.preventDefault();pointer.current=e.pointerId;last.current=null;e.currentTarget.setPointerCapture(e.pointerId);scratch(e);}}
+  onPointerDown={e=>{if(e.pointerType==='touch'||(e.pointerType==='mouse'&&Date.now()<ignoreMouseUntil.current)||!ready.current||disabled||!e.isPrimary||e.button!==0||pointer.current!==null||touch.current!==null)return;e.preventDefault();pointer.current=e.pointerId;e.currentTarget.setPointerCapture(e.pointerId);begin(e.clientX,e.clientY);}}
   onPointerMove={scratch} onPointerUp={e=>stop(e,true)} onPointerCancel={e=>stop(e,false)} onLostPointerCapture={e=>stop(e,false)} style={{pointerEvents:disabled?'none':'auto'}}/>;
 }
