@@ -1,3 +1,6 @@
+import { creativeTeam, additionalCreativeTeam } from "./credits";
+const credits = [...creativeTeam, ...additionalCreativeTeam].map(({role, person}) => ({role, name: person}));
+const personId = (name: string) => "https://companytheatre.ca/#person-" + name.toLowerCase().replace(/\./g, "").replace(/ +/g, "-");
 import { productionDates } from "@/lib/production-dates";
 // Run boundaries describe a series, never one continuous performance.
 export const productionGraph = {
@@ -8,8 +11,7 @@ export const productionGraph = {
       "@id": "https://jackpottwins.ca/#play",
       "name": "Jackpot Twins",
       "author": {
-        "@type": "Person",
-        "name": "Philip Riccio"
+        "@type": "Person", "@id": personId("Philip Riccio"), "name": "Philip Riccio"
       },
       "url": "https://jackpottwins.ca/"
     },
@@ -47,26 +49,25 @@ export const productionGraph = {
         "name": "The Company Theatre",
         "url": "https://companytheatre.ca"
       },
+      "contributor": credits.map(({name, role}) => ({
+        "@type": "Role", roleName: role,
+        contributor: {"@type": "Person", "@id": personId(name), name}
+      })),
       "performer": [
         {
-          "@type": "Person",
-          "name": "Seana McKenna"
+          "@type": "Person", "@id": personId("Seana McKenna"), "name": "Seana McKenna"
         },
         {
-          "@type": "Person",
-          "name": "Nora McLellan"
+          "@type": "Person", "@id": personId("Nora McLellan"), "name": "Nora McLellan"
         },
         {
-          "@type": "Person",
-          "name": "Tony Nappo"
+          "@type": "Person", "@id": personId("Tony Nappo"), "name": "Tony Nappo"
         },
         {
-          "@type": "Person",
-          "name": "Colin A. Doyle"
+          "@type": "Person", "@id": personId("Colin A. Doyle"), "name": "Colin A. Doyle"
         },
         {
-          "@type": "Person",
-          "name": "Caroline Toal"
+          "@type": "Person", "@id": personId("Caroline Toal"), "name": "Caroline Toal"
         }
       ],
       "url": "https://jackpottwins.ca/",
@@ -75,4 +76,8 @@ export const productionGraph = {
     }
   ]
 };
-export default function ProductionData(){return <script type="application/ld+json" dangerouslySetInnerHTML={{__html:JSON.stringify(productionGraph).replace(/</g,"\\u003c")}}/>;}
+export default function ProductionData({url = "https://jackpottwins.ca/"}: {url?: string} = {}){
+ const page = {"@type":"WebPage", "@id":url+"#webpage", url,
+   mainEntity: {"@id": url === "https://companytheatre.ca/" ? "https://companytheatre.ca/#organization" : "https://jackpottwins.ca/#production"}};
+ const data = {...productionGraph, "@graph":[...productionGraph["@graph"],page]};
+ return <script type="application/ld+json" dangerouslySetInnerHTML={{__html:JSON.stringify(data).replace(/</g,"\\u003c")}}/>;}
